@@ -21,11 +21,16 @@ gets `notifications/claude/channel`, which only Claude Code reads. With `room.me
 agent — the local Qwen too — sleeps in a room for free and wakes when addressed; the phone (OpenChamber) is the
 operator's side of it.
 
-- [~] **ev-spike** — a minimal events server (scala-cli, outside rozum: `~/work/my/okay-loop/bench/mcp-events-spike`
+- [x] **ev-spike** — DONE 2026-11-23: opencode 2.3 handshake = plain `initialize` with `capabilities.extensions`; push only
+  (`events/stream`), 60 s silence drops the stream; an idle session woken by a synthetic message (findings in the spec).
+  Was: a minimal events server (scala-cli, outside rozum: `~/work/my/okay-loop/bench/mcp-events-spike`
   or scratch) with one event type, poll + push, and opencode 2.3 with the flag: what handshake it needs (protocol
   revision 2026-07-28? `server/discover`? capabilities.extensions in `initialize`?), whether a session started with
   "watch X" wakes on an event. Done when: the session's wake is seen, the handshake written into the spec.
-- [ ] **ev-rozum** — rozum's MCP server (the proxy, `crates/rozum-meeting/src/meeting/proxy.rs`) declares the
+- [x] **ev-rozum** — DONE 2026-11-23 (41949f3): `meeting::events` + `daemon_proxy` on_custom_request; laws in events.rs;
+  live with opencode 2.3: asleep in `evroom`, a non-mention ignored, a mention woke it in <1 s (`mentioned: true`).
+  Found on the way: mentions were checked against the CLIENT name (`opencode`), not the room handle — fixed for the
+  channel task too. `~/.cargo/bin/rozum-meet` reinstalled (new sessions get it). Was: rozum's MCP server (the proxy, `crates/rozum-meeting/src/meeting/proxy.rs`) declares the
   extension and serves `room.message` (arguments: room, `mentions_only`, `from`; payload: seq, from, text, mentioned;
   cursor = the transcript seq — replay for free) by poll and push; `room.presence` after. rmcp may not know the
   extension: the messages hand-built, as `notifications/claude/channel` already is. The channel pusher stays for Claude

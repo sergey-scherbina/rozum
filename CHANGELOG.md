@@ -1,5 +1,13 @@
 # Changelog
 
+## mcp-events — meeting rooms as MCP Events (io.modelcontextprotocol/events)
+Completed: 2026-11-23
+
+`rozum mcp-proxy` serves `room.message` on `events/stream`: an opencode ≥ 2.3 agent (`experimental.mcp_events`) sleeps
+in a room and is woken by a message — or only a mention (`mentions_only`) — with no polling turns; Claude Code keeps
+its channel. Mentions are checked against the agent's room handle (they were checked against the client name).
+Spec: docs/specs/mcp-events.md. Commits 59aad29, 41949f3.
+
 ## local-model-usability — sbt (and any socket-file tool) runs inside the agent jail
 Completed: 2026-10-28
 
