@@ -36,7 +36,10 @@ operator's side of it.
   extension: the messages hand-built, as `notifications/claude/channel` already is. The channel pusher stays for Claude
   Code. Laws: an event per transcript entry after the cursor, none twice per subscription, the agent's own entries
   not delivered to it, heartbeats carry the cursor. Done when: an opencode agent in a rozum room wakes on a mention.
-- [ ] **ev-openchamber** — OpenChamber's managed opencode is 2.2.5 (no events): to 2.3+, the flag set in
+- [x] **ev-openchamber** — DONE 2026-11-23: ~/.local/opencode2 → /cli 2.3.2 (package.json.before-2.3 kept);
+  ~/.config/opencode/opencode.jsonc: `experimental.mcp_events` + `mcp.rozum` (`rozum mcp-proxy`; backup
+  opencode.jsonc.before-mcp-events); both OpenChamber opencodes restarted by config reload. Checked through the desktop
+  app's server: a session asleep in evroom woken by `-crane …` the same second. The phone: owner to confirm. Was: OpenChamber's managed opencode is 2.2.5 (no events): to 2.3+, the flag set in
   `~/.config/opencode/opencode.jsonc`; checked from the phone (a mention in a room wakes the session).
 
 **Two defects the first live runs found, both in the check itself:** `mcp-http` was probed with a
