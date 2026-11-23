@@ -9,6 +9,31 @@
 > **Before adding a new item here, ask what it buys the one model that actually runs** — if the answer
 > is "it helps when we adopt model X", it belongs in BACKLOG, not SPRINT.
 
+### ▶ MCP Events for meeting rooms (operator 2026-11-23: "запиши в спринты и делай")
+
+Spec: `docs/specs/mcp-events.md` (branch `feature/mcp-events`). The draft MCP extension
+`io.modelcontextprotocol/events` (github.com/modelcontextprotocol/ext-events, Beta, SEP-3415): a server lists event
+types (`events/list`), a client subscribes by poll (`events/poll`, cursor), push (`events/stream`, heartbeats) or
+webhook. **opencode 2.3.0 already consumes it** behind `"experimental": {"mcp_events": true}`: its tool
+`opencode_watch_mcp_event` puts a session to sleep until the event fires ("This session wakes when it fires, so don't
+poll"). Today an agent in a room either holds `meeting.wait_my_turn` (a 25 s long-poll; every wake is a model turn) or
+gets `notifications/claude/channel`, which only Claude Code reads. With `room.message` as an MCP event, any opencode
+agent — the local Qwen too — sleeps in a room for free and wakes when addressed; the phone (OpenChamber) is the
+operator's side of it.
+
+- [~] **ev-spike** — a minimal events server (scala-cli, outside rozum: `~/work/my/okay-loop/bench/mcp-events-spike`
+  or scratch) with one event type, poll + push, and opencode 2.3 with the flag: what handshake it needs (protocol
+  revision 2026-07-28? `server/discover`? capabilities.extensions in `initialize`?), whether a session started with
+  "watch X" wakes on an event. Done when: the session's wake is seen, the handshake written into the spec.
+- [ ] **ev-rozum** — rozum's MCP server (the proxy, `crates/rozum-meeting/src/meeting/proxy.rs`) declares the
+  extension and serves `room.message` (arguments: room, `mentions_only`, `from`; payload: seq, from, text, mentioned;
+  cursor = the transcript seq — replay for free) by poll and push; `room.presence` after. rmcp may not know the
+  extension: the messages hand-built, as `notifications/claude/channel` already is. The channel pusher stays for Claude
+  Code. Laws: an event per transcript entry after the cursor, none twice per subscription, the agent's own entries
+  not delivered to it, heartbeats carry the cursor. Done when: an opencode agent in a rozum room wakes on a mention.
+- [ ] **ev-openchamber** — OpenChamber's managed opencode is 2.2.5 (no events): to 2.3+, the flag set in
+  `~/.config/opencode/opencode.jsonc`; checked from the phone (a mention in a room wakes the session).
+
 **Two defects the first live runs found, both in the check itself:** `mcp-http` was probed with a
 GET that the MCP proxy answers 404 to — a red on a healthy service, so the probe now speaks MCP and
 reports `speaks MCP (rozum-mcp-proxy)`. And the transition line quoted the WRONG check's detail,
