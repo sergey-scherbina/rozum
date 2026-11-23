@@ -4,6 +4,7 @@ pub mod budget;
 pub mod client;
 pub mod daemon;
 pub mod daemon_proxy;
+pub mod events;
 #[cfg(feature = "mcp-http")]
 pub mod http_proxy;
 pub mod identity;

@@ -17,8 +17,8 @@ use rmcp::{
     ErrorData, Peer, ServerHandler,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
     model::{
-        CallToolResult, Content, CustomNotification, Implementation, InitializeRequestParams,
-        InitializeResult, JsonObject, ServerCapabilities, ServerNotification,
+        CallToolResult, Content, CustomNotification, CustomRequest, CustomResult, ErrorCode, Implementation,
+        InitializeRequestParams, InitializeResult, JsonObject, ServerCapabilities, ServerNotification,
     },
     service::{RequestContext, RoleServer},
     tool, tool_handler, tool_router,
@@ -131,6 +131,9 @@ struct State {
     self_pid: Option<String>,
     /// The joined room's name, for the channel notification `meta`.
     room_name: Option<String>,
+    /// This agent's handle in the joined room (from the join result, e.g. `plucky-finch`): what a mention addresses.
+    /// The client's name (`opencode`, `claude-code`) is not it — a mention of the handle was missed (2026-11-23).
+    self_handle: Option<String>,
     /// The background channel-wakeup task (disk-tails the room, pushes deltas to the
     /// session). One per proxy; started lazily at `initialize`. It holds the state WEAKLY and
     /// ends by itself once the proxy is dropped or its client transport closes.
@@ -520,6 +523,7 @@ impl DaemonProxy {
                 upstream_peer: None,
                 self_pid: None,
                 room_name: None,
+                self_handle: None,
                 wakeup_task: None,
                 presence_announced: false,
             })),
@@ -580,6 +584,9 @@ impl DaemonProxy {
             }
             if let Some(name) = j.get("room").and_then(Value::as_str) {
                 s.room_name = Some(name.to_string());
+            }
+            if let Some(h) = j.get("handle").and_then(Value::as_str) {
+                s.self_handle = Some(h.to_string());
             }
         }
         s.conn = Some(conn);
@@ -688,7 +695,7 @@ impl DaemonProxy {
                         kick_embed_if_due(&rag, &rag_embedding, root, false).await;
                     }
                 }
-                let (root, peer, self_pid, room_name, agent) = {
+                let (root, peer, self_pid, room_name, agent, handle) = {
                     let mut s = state.lock().await;
                     // The client's transport closed but something still holds the proxy: release
                     // the daemon connection and the peer now rather than whenever that drops.
@@ -704,6 +711,7 @@ impl DaemonProxy {
                             s.self_pid.clone(),
                             s.room_name.clone().unwrap_or_default(),
                             s.client_info_name.clone(),
+                            s.self_handle.clone().unwrap_or_else(|| s.client_info_name.clone()),
                         ),
                         // Not joined yet, or no session peer: idle.
                         _ => continue,
@@ -736,7 +744,7 @@ impl DaemonProxy {
                 // it over ambient room chatter. See `docs/specs/meeting-mention-inbox.md`.
                 let mentioned = turns.iter().any(|t| {
                     self_pid.as_deref() != Some(t.participant_id.as_str())
-                        && super::mention::addresses(&t.content, &agent)
+                        && super::mention::addresses(&t.content, &handle)
                 });
                 if let Some((content, from, seq)) = render_stored_delta(&turns, self_pid.as_deref())
                 {
@@ -800,6 +808,9 @@ impl DaemonProxy {
             }
             if let Some(name) = j.get("room").and_then(Value::as_str) {
                 s.room_name = Some(name.to_string());
+            }
+            if let Some(h) = j.get("handle").and_then(Value::as_str) {
+                s.self_handle = Some(h.to_string());
             }
             s.cursor = None; // fresh room → reset the wait cursor
         }
@@ -1241,6 +1252,111 @@ impl ServerHandler for DaemonProxy {
                 env!("CARGO_PKG_VERSION"),
             ))
             .with_instructions(PROXY_INSTRUCTIONS))
+    }
+
+    /// MCP Events: `events/list` and `events/stream` (`room.message`); any other method is not found.
+    /// Spec: `docs/specs/mcp-events.md`.
+    async fn on_custom_request(
+        &self,
+        request: CustomRequest,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CustomResult, ErrorData> {
+        match request.method.as_str() {
+            "events/list" => Ok(CustomResult::new(super::events::list_result())),
+            "events/stream" => self.events_stream(request.params.unwrap_or(json!({})), context).await,
+            other => Err(ErrorData::new(ErrorCode::METHOD_NOT_FOUND, other.to_owned(), None)),
+        }
+    }
+}
+
+impl DaemonProxy {
+    /// One `events/stream` subscription, held open until the client cancels it or goes away: `active`, then an
+    /// event per room message (the channel task's disk tail, read every `WAKEUP_POLL`), a heartbeat when
+    /// `HEARTBEAT_MS` pass with nothing else. Before a join only heartbeats; a join or a room switch primes to that
+    /// room's head (a cursor given is honoured for the first room it meets).
+    async fn events_stream(
+        &self,
+        params: Value,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CustomResult, ErrorData> {
+        use super::events;
+        if params.get("name").and_then(Value::as_str) != Some(events::ROOM_MESSAGE) {
+            return Err(ErrorData::invalid_params(
+                format!("no event type {:?}: the one offered is {}", params.get("name"), events::ROOM_MESSAGE),
+                Some(json!({ "kind": "event" })),
+            ));
+        }
+        let sub = events::Subscription::of(&params);
+        let id = serde_json::to_value(&context.id).unwrap_or(Value::Null);
+        let peer = context.peer.clone();
+        let send = |method: &'static str, p: Value| {
+            let n = ServerNotification::CustomNotification(CustomNotification::new(
+                method,
+                Some(events::tagged(p, &id)),
+            ));
+            let peer = peer.clone();
+            async move { peer.send_notification(n).await.is_ok() }
+        };
+        let joined = |s: &State| {
+            s.room_root.clone().map(|r| {
+                (r, s.self_pid.clone(), s.room_name.clone().unwrap_or_default(),
+                    s.self_handle.clone().unwrap_or_else(|| s.client_info_name.clone()))
+            })
+        };
+        let mut pos = sub.cursor.clone();
+        let mut given = sub.cursor.is_some();
+        let mut primed: Option<PathBuf> = None;
+        // Primed now if already joined, so `active` carries a real cursor.
+        if let Some((root, ..)) = joined(&*self.state.lock().await) {
+            if !given {
+                pos = events::head(&root);
+            }
+            given = false;
+            primed = Some(root);
+        }
+        let cursor = |p: &Option<(String, u64)>| p.as_ref().map(events::cursor_text).map_or(Value::Null, Value::from);
+        if !send("notifications/events/active", json!({
+            "cursor": cursor(&pos), "truncated": false, "heartbeatMs": events::HEARTBEAT_MS
+        }))
+        .await
+        {
+            return Ok(CustomResult::new(json!({ "resultType": "complete" })));
+        }
+        let mut quiet = std::time::Instant::now();
+        loop {
+            tokio::select! {
+                _ = context.ct.cancelled() => break,
+                _ = tokio::time::sleep(WAKEUP_POLL) => {}
+            }
+            if peer.is_transport_closed() {
+                break;
+            }
+            if let Some((root, self_pid, room, handle)) = joined(&*self.state.lock().await) {
+                if primed.as_deref() != Some(root.as_path()) {
+                    if !given {
+                        pos = events::head(&root);
+                    }
+                    given = false;
+                    primed = Some(root.clone());
+                }
+                for e in events::step(&root, &mut pos, &room, self_pid.as_deref(), &handle, sub.mentions_only) {
+                    if !send("notifications/events/event", e).await {
+                        return Ok(CustomResult::new(json!({ "resultType": "complete" })));
+                    }
+                    quiet = std::time::Instant::now();
+                }
+            }
+            if quiet.elapsed() >= Duration::from_millis(events::HEARTBEAT_MS) {
+                if !send("notifications/events/heartbeat", json!({ "cursor": cursor(&pos) })).await {
+                    break;
+                }
+                quiet = std::time::Instant::now();
+            }
+        }
+        Ok(CustomResult::new(json!({
+            "resultType": "complete",
+            "_meta": { events::SUBSCRIPTION_ID: id }
+        })))
     }
 }
 
@@ -1735,6 +1851,10 @@ fn channel_capabilities() -> ServerCapabilities {
     caps.experimental
         .get_or_insert_with(Default::default)
         .insert("claude/channel".to_owned(), JsonObject::new());
+    // MCP Events (the draft extension): opencode ≥ 2.3 sleeps on `room.message`. Spec: docs/specs/mcp-events.md
+    caps.extensions
+        .get_or_insert_with(Default::default)
+        .insert(super::events::EXTENSION.to_owned(), JsonObject::new());
     caps
 }
 
