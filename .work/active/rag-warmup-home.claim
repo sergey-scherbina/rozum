@@ -1,0 +1,6 @@
+feature/rag-warmup-home 2026-11-29T11:01:22Z
+agent: claude-code (okay-tiny kernel session)
+heartbeat: 2026-11-29T11:01:22Z
+status: in-progress
+done-so-far: found both causes from the proxy log (2026-11-28)
+next: worktree, BUG-068, fix warm-up outside git and the uniml-md substring panic
