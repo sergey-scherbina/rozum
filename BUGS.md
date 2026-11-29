@@ -1,5 +1,42 @@
 # Bugs
 
+## BUG-068 — a session started outside a repository warmed an index of the whole directory, a core for minutes at every start, and lost it to a parser panic
+
+FIXED 2026-11-29 (`rag-warmup-home`). Found from okay-tiny's benchmark noise: a `rozum-meet mcp-proxy`
+with 8.5 min of CPU in 20 min of life.
+
+**Symptom.** opencode under OpenChamber starts `rozum mcp-proxy` with its cwd the home directory, about
+once an hour. Each proxy's `spawn_index_warmup` then walked `~` — 40 774 markdown files and the rest — for
+some 13 minutes of one core, and ended in `rag warmup task: task 17 panicked with message "substring(1, 36):
+out of range for a string of 35 code units"`, writing no index; the next start did it all again. 123 such
+panics in `~/.run/rozum/mcp-proxy.log(.1)`, the first 2026-11-23 11:30.
+
+**Two defects.**
+
+1. `detect_project()` is the nearest ancestor with a `.git`, *else the cwd*; the warm-up took that as the
+   root to index. Outside a repository it is whatever directory the client started in.
+2. The vendored parser is generated code, and it panics: a link reference definition whose title has a
+   character out of ASCII — the smallest is `[5]: s "—"` — is cut with `substring(1, len - 1)` where `len`
+   is the title's BYTE length (`titleLex.len() as i64` in `ssc_program.rs`) and `substring` counts UTF-16
+   units. Under `~` it hit five files of `~/.codex`'s skills bundle and every Rust toolchain's
+   `share/doc/rust/html/releases.md`. A panic in one file was the end of the whole pass.
+
+**Fix.** The warm-up runs only where the cwd is inside a repository (`git_root`, which `detect_project`
+now uses too); a directory that is no repository has no index to keep warm, and `rozum rag index` still
+builds one there by hand. And a parse that panics is a parse not to be trusted, like one with an Error
+diagnostic: `parsed(..)` catches it, and the file is indexed with `chunk_text` — for markdown and for code.
+Tests: `rag_chunk::tests::a_parse_that_panics_falls_back_to_text` (fails without the fix, at
+`uniml-md/src/runtime/mod.rs:326`), `daemon_proxy::tests::the_warm_up_root_is_a_repository_or_none`.
+
+**Not fixed here: the generator.** `ssc-tools emit-rust` lowers `.length` of a String to `.len() as i64` —
+bytes — in places (`titleLex`, `labelLex`, `lexeme`, `withoutTrailingBreak` in the generated crate), where the
+runtime's `_str_length` counts UTF-16 units as every other string function does. The fix belongs to
+scalascript's Rust backend (`v1/runtime/backend/rust/.../RustCodeWalk.scala`), then `scripts/regen-uniml-md.sh`.
+Until then such files are indexed as text, not by their sections.
+
+**Stop-gap that can now go:** `ROZUM_RAG_WARMUP=0` in `mcp.rozum.environment` of `~/.config/opencode/opencode.jsonc`
+(set 2026-11-28), once the fixed binary is installed.
+
 ## BUG-067 — MLX no longer builds from source with Xcode 27's Metal compiler; only a cached `mlx-sys` keeps the gateway buildable
 
 FIXED 2026-10-08 (`bug067-mlx-xcode27`): mlx-rs `d7f0e6e9` (branch `fix/metal-4.1-xcode27`), whose

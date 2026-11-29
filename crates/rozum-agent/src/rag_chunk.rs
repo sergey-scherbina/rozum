@@ -71,6 +71,11 @@ fn default_limits() -> u::MarkdownLimits {
     }
 }
 
+/// What the parser gives, or none where it panicked.
+fn parsed<T>(parse: impl FnOnce() -> T) -> Option<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(parse)).ok()
+}
+
 /// Split a markdown file into heading-bounded, disjoint sections.
 ///
 /// Boundaries come from the LOSSLESS tree's top-level `markdown.heading` branches — their
@@ -100,7 +105,12 @@ pub fn chunk_markdown_with_limits(path: &str, text: &str, limits: u::MarkdownLim
         source: u::SourceId { value: path.to_string() },
         chunks: vec![u::SourceChunk { text: text.to_string() }],
     };
-    let result = u::Markdown_parse(input, u::MarkdownProfile::Gfm, limits);
+    // The parser is generated code, and generated code can panic (BUG-068: a link title with a character out
+    // of ASCII, `[5]: s "—"`, is cut by a byte length). One file must not take the whole pass down with it:
+    // a panic is a parse not to be trusted, like any other, and the file is indexed as plain text.
+    let Some(result) = parsed(|| u::Markdown_parse(input, u::MarkdownProfile::Gfm, limits)) else {
+        return chunk_text(path, text);
+    };
     // Three distinct "don't trust this tree" signals, and the STATUS one is the load-bearing
     // surprise: a limit hit (e.g. maxBlocks) HALTS the parse with a TRUNCATED tree and no
     // Error/Fatal diagnostic at all — sectioning a truncated tree would silently drop the
@@ -199,7 +209,9 @@ pub fn chunk_code(path: &str, text: &str) -> Vec<Chunk> {
         source: u::SourceId { value: path.to_string() },
         chunks: vec![u::SourceChunk { text: text.to_string() }],
     };
-    let result = u::UniML_parse(input, std::rc::Rc::new(u::RustDialect), core_limits());
+    let Some(result) = parsed(|| u::UniML_parse(input, std::rc::Rc::new(u::RustDialect), core_limits())) else {
+        return chunk_text(path, text);
+    };
     let broken = result
         .diagnostics
         .iter()
@@ -1439,6 +1451,20 @@ mod tests {
     // `maxTokenCodePoints` all report `status: Halted` with a Fatal diagnostic, while
     // `maxBlocks` and `maxLineCodePoints` are accepted and then silently NOT enforced — a
     // document exceeding either parses `Complete` with a full tree. See the spec's Decisions.
+    /// BUG-068: the generated parser panics on a link title with a character out of ASCII — it cuts the title by
+    /// a byte length (`substring(1, 9): out of range for a string of 7 code units`). Found in five files of a
+    /// skills bundle and in every Rust toolchain's `releases.md`; each panic lost the whole indexing pass. A
+    /// panic is a parse not to be trusted: the file is indexed as text, and the pass goes on.
+    #[test]
+    fn a_parse_that_panics_falls_back_to_text() {
+        let text = "# Refs\n\n[5]: s \"—\"\n\nAfter.\n";
+        let chunks = chunk_markdown("d.md", text);
+        assert!(!chunks.is_empty());
+        assert!(chunks.iter().all(|c| c.id.contains("#p")), "expected chunk_text ids, got {:?}",
+            chunks.iter().map(|c| &c.id).collect::<Vec<_>>());
+        assert!(chunks.iter().any(|c| c.text.contains("After.")), "no text may be lost");
+    }
+
     #[test]
     fn broken_parse_falls_back_to_text() {
         let mut limits = default_limits();

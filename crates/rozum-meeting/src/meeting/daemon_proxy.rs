@@ -8,7 +8,7 @@
 //! `(date, n)` read cursor so the agent's `meeting.wait_my_turn` loop needs no
 //! arguments. See `docs/specs/agent-meetings-daemon.md`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -1462,17 +1462,12 @@ fn spawn_idle_watchdog(proxy: DaemonProxy) {
 /// The agent's project: the nearest ancestor with a `.git`, else the cwd.
 pub fn detect_project() -> Option<String> {
     let cwd = std::env::current_dir().ok()?;
-    let mut dir = cwd.as_path();
-    loop {
-        if dir.join(".git").exists() {
-            return Some(dir.to_string_lossy().into_owned());
-        }
-        match dir.parent() {
-            Some(p) => dir = p,
-            None => break,
-        }
-    }
-    Some(cwd.to_string_lossy().into_owned())
+    Some(git_root(&cwd).unwrap_or(cwd).to_string_lossy().into_owned())
+}
+
+/// The nearest ancestor of `dir` (itself included) with a `.git`; none outside a repository.
+fn git_root(dir: &Path) -> Option<PathBuf> {
+    dir.ancestors().find(|d| d.join(".git").exists()).map(Path::to_path_buf)
 }
 
 /// Resolve a binary that actually has the `meetings` subcommand. The daemon lives in the ENGINE
@@ -1685,7 +1680,10 @@ fn spawn_index_warmup() {
     if std::env::var("ROZUM_RAG_WARMUP").is_ok_and(|v| v == "0") {
         return;
     }
-    let Some(root) = detect_project().map(PathBuf::from) else {
+    // Only inside a repository (BUG-068). Outside one, `detect_project` is the cwd, whatever it is — a session
+    // started in the home directory warmed an index of all of it, a core for minutes at every start. A
+    // directory that is no repository has no index to keep warm; `rozum rag index` still builds one there.
+    let Some(root) = std::env::current_dir().ok().and_then(|cwd| git_root(&cwd)) else {
         return;
     };
     tokio::spawn(async move {
@@ -1898,6 +1896,19 @@ fn transcript_head(root: &std::path::Path) -> Option<(String, u64)> {
 
 #[cfg(test)]
 mod tests {
+
+    /// BUG-068: the index warm-up is for a repository. Outside one — a session started in the home directory —
+    /// there is no root, and nothing is warmed; inside one, the root is the repository's, wherever below it.
+    #[test]
+    fn the_warm_up_root_is_a_repository_or_none() {
+        let outside = tempfile::tempdir().unwrap();
+        assert_eq!(super::git_root(outside.path()), None);
+        let repo = tempfile::tempdir().unwrap();
+        std::fs::create_dir(repo.path().join(".git")).unwrap();
+        let deep = repo.path().join("a").join("b");
+        std::fs::create_dir_all(&deep).unwrap();
+        assert_eq!(super::git_root(&deep).as_deref(), Some(repo.path()));
+    }
 
     /// The defect this replaces, measured on the host within an hour of shipping the first version:
     /// an install restarted the job, a client called `spawn_daemon` while launchd's copy was still
