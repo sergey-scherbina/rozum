@@ -441,18 +441,14 @@ age, so a stale answer says so.
 
 ## Durable task state
 
-One small JSON object per project, independent of the conversation, served over
-MCP as `state.get` / `state.update` / `state.reset` and stored at
-`<project>/.rozum/state.json`.
-
-`state.update` takes an RFC 7396 merge patch: an object field merges
-recursively, `null` deletes a key, anything else replaces it. A non-object patch
-is refused rather than silently replacing the whole state.
-
-Read it when a task starts and after any fresh session; write the moment a fact
-is learned that the next turn will need; reset only for a genuinely new task. It
-is not the planning boards (those are human-visible and outlive one task) and
-not a log of its own history — only the current object is kept.
+rozum no longer serves `state.get` / `state.update` / `state.reset`. The
+per-project fact store is `okay state` from
+[okay-project](https://github.com/sergey-scherbina/okay-project): `okay state`,
+`okay state update '<RFC 7396 patch>'`, `okay state reset`, `okay state history`
+(also as the `okay` MCP server's `state_get` / `state_update` / `state_reset`).
+Every patch is an event in `.okay-project/journal.jsonl`, so unlike the old
+`.rozum/state.json` the history is kept. Install it in a project with
+`okay install`.
 
 ---
 

@@ -418,7 +418,6 @@ Deeper: the `rag` skill in `vendor/agent-plugins/rag/`, and
 | `meeting.mark_responding` | show as composing |
 | `meeting.status`, `meeting.leave` | room snapshot; leave |
 | `rag.search` | semantic + lexical project search (§5) |
-| `state.get`, `state.update`, `state.reset` | durable per-project fact store (§7) |
 
 ### 6.2 Connecting
 
@@ -449,21 +448,11 @@ serves — on upstream Anthropic no part of rozum is in the path.
 
 ## 7. Durable task state
 
-A small JSON object per project, independent of the conversation, so a task survives a
-`/clear`, a compaction, or a fresh session. Served over MCP as `state.get` /
-`state.update` / `state.reset`, stored at `<project>/.rozum/state.json`.
-
-`state.update` takes an **RFC 7396 JSON Merge Patch**: an object field merges recursively,
-`null` deletes a key, anything else replaces. A non-object patch is refused outright.
-
-Read it at the start of a task and after any fresh session; write the moment a fact is
-learned that the next turn needs; reset only for a genuinely new task.
-
-It is **not** the memory system (that is cross-conversation and curated), **not** the
-planning boards (those are human-visible and outlive one task), and not a log of its own
-history.
-
-Deeper: the `task-state` skill in `vendor/agent-plugins/task-state/`.
+Retired from rozum on 2026-12-15. The per-project fact store is **okay-project**'s
+`okay state` (github.com/sergey-scherbina/okay-project): the same RFC 7396 merge patch, a
+non-object patch refused, but every patch is an event in `.okay-project/journal.jsonl`, so
+the history is kept and it needs no daemon. CLI `okay state [get|update|reset|history]`,
+MCP server `okay` (`state_get`, `state_update`, `state_reset`), skill `okay-project`.
 
 ---
 
@@ -563,5 +552,5 @@ Full detail: [`scripts/bench/README.md`](../scripts/bench/README.md).
 - **nadia in depth:** [`docs/nadia.md`](nadia.md).
 - **Models:** [`docs/models.md`](models.md).
 - **Agent working practices** (how to use these tools well, not what they are):
-  `vendor/agent-plugins/` — `rag`, `task-state`, `replay`, `isolate`, `bugs`, `scrumban`,
+  `vendor/agent-plugins/` — `rag`, `replay`, `isolate`, `bugs`, `scrumban`,
   `multi-agent`, `multi-repo`, `performance`, `policy`, `rozum`.

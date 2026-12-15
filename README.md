@@ -43,9 +43,11 @@ local model; and [okay-remote](https://github.com/okay-effects/okay-remote) to w
   (`nadia run <task>`), interactive (`nadia`), or as supervised subagents over
   HTTP (`nadia serve`) drivable from a chat bot. See
   [docs/nadia.md](docs/nadia.md).
-- **Durable task state.** `state.get` / `state.update` / `state.reset` over MCP:
-  one small JSON object per project at `.rozum/state.json`, changed by RFC 7396
-  merge patch. A task's facts survive a `/clear`, a compaction, a fresh session.
+- **Durable task state lives in okay-project.** The per-project fact store that
+  survives a `/clear`, a compaction or a fresh session is `okay state` from
+  [okay-project](https://github.com/sergey-scherbina/okay-project) (RFC 7396
+  merge patches, every patch kept in the project history); rozum no longer
+  serves `state.*`.
 - **Run journals — record and replay.** An agent run has exactly two
   nondeterministic inputs: what the model said and what a tool answered. Journal
   both and the whole loop re-runs later with no gateway and no model
@@ -221,7 +223,7 @@ loop and its own tools. Journals land in `.rozum/runs/`, the same shelf
 - **`docs/specs/`** — per-feature specs (150+), each with the measurements behind
   the decision.
 - **`vendor/agent-plugins/`** — agent working practices as loadable skills: `rag`,
-  `task-state`, `replay`, `isolate`, `bugs`, `scrumban`, `multi-agent`,
+  `replay`, `isolate`, `bugs`, `scrumban`, `multi-agent`,
   `multi-repo`, `performance`, `policy`, `rozum`.
 - **[CHANGELOG.md](CHANGELOG.md)** — completed work, newest first.
 
