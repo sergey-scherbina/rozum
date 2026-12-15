@@ -1,5 +1,13 @@
 # Changelog
 
+## retire-task-state — the fact store moved to okay-project
+Completed: 2026-12-15
+
+`state.get` / `state.update` / `state.reset` are no longer served by the meeting proxy (`task_state.rs` removed). The
+per-project fact store is okay-project's `okay state` (github.com/sergey-scherbina/okay-project): the same RFC 7396
+merge patch, but each patch is an event in `.okay-project/journal.jsonl`, so the history is kept and no daemon is
+needed. This repo's `.rozum/state.json` was imported into its `okay state`. Commit 6884ce5.
+
 ## mcp-events — meeting rooms as MCP Events (io.modelcontextprotocol/events)
 Completed: 2026-11-23
 
