@@ -9,6 +9,17 @@
 > **Before adding a new item here, ask what it buys the one model that actually runs** — if the answer
 > is "it helps when we adopt model X", it belongs in BACKLOG, not SPRINT.
 
+### ▶ Retire `state.*` in favour of okay-project (operator 2026-12-15: "убирай и используй везде okay-project")
+
+The per-project fact store moved to okay-project (`okay state`, github.com/sergey-scherbina/okay-project): same RFC 7396
+merge patch, but every patch is an event in `.okay-project/journal.jsonl`, so the history is kept and it works for any
+agent (CLI, launcher `.okay-project/bin/okay`, or the `okay` MCP server) with or without a running daemon.
+
+- [ ] **retire-task-state** — remove `state.get`/`state.update`/`state.reset` from the meeting proxy
+  (`crates/rozum-meeting/src/meeting/task_state.rs`, `daemon_proxy.rs`), their tests and docs; point README /
+  USER_MANUAL / REFERENCE at `okay state`; migrate this repo's `.rozum/state.json` into `okay state`.
+  Done when: `cargo test -p rozum-meeting` green, the proxy lists no `state.*` tool, the reinstalled binary serves none.
+
 ### ▶ MCP Events for meeting rooms (operator 2026-11-23: "запиши в спринты и делай")
 
 Spec: `docs/specs/mcp-events.md` (branch `feature/mcp-events`). The draft MCP extension

@@ -1,0 +1,6 @@
+feature/retire-task-state 2026-12-15T06:56:25Z
+agent: claude-code (okay-project session)
+heartbeat: 2026-12-15T06:56:25Z
+status: in-progress
+done-so-far: SPRINT entry
+next: worktree, remove state.* from the meeting proxy, docs, migrate .rozum/state.json to okay state
