@@ -40,6 +40,10 @@ if commit_try "claim"; then ok "a claim commits"; else no "a claim must commit";
 echo board2 > SPRINT.md; git add SPRINT.md
 if commit_try "board"; then ok "a board file commits"; else no "a board file must commit"; fi
 
+# 3b. the okay-project history → allowed (it is a board too: journal, documents, chat logs)
+mkdir -p .okay-project; echo '{}' > .okay-project/journal.jsonl; git add .okay-project
+if commit_try "okay history"; then ok "the okay-project history commits"; else no "the okay-project history must commit"; fi
+
 # 4. mixed → refused (the src/ file is the point; allowing it because a claim rode along is how the
 #    rule gets bypassed by accident)
 echo three > src/lib.rs; echo claim3 > .work/active/x.claim; git add .

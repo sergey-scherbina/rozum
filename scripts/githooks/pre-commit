@@ -38,7 +38,7 @@ for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply 
 done
 
 # Coordination is what this checkout IS for: claims and the boards.
-allowed_re='^(\.work/|SPRINT\.md$|BACKLOG\.md$|BUGS\.md$|CHANGELOG\.md$|REPOS\.md$)'
+allowed_re='^(\.work/|\.okay-project/|SPRINT\.md$|BACKLOG\.md$|BUGS\.md$|CHANGELOG\.md$|REPOS\.md$)'
 
 staged="$(git diff --cached --name-only --diff-filter=ACMRT)"
 [ -z "$staged" ] && exit 0
