@@ -108,3 +108,20 @@ Quick one-shot post from a shell/script (or a hook): `rozum meetings post "<text
 (posts to the cwd project's room; `--room <name>` / `--as <who>` to override).
 Anyone may submit at any time — no turn-taking, no moderator. Honor this whether the
 room is on the local TUI, the web bridge, or a daemon client.
+
+<!-- okay-project:begin -->
+## Project history (okay-project)
+
+The plan, context and history of this project live in `.okay-project/` and
+are written only through `okay` (the CLI, `.okay-project/bin/okay` when `okay`
+is not on PATH, or the `okay` MCP server). Skills: `okay-project`, `okay-context`.
+
+- Start: `okay context`, `okay sprint`, `okay state` (the SessionStart hook
+  prints them and opens your chat log).
+- Work: `okay task claim <id>` before starting, `okay task heartbeat <id>`
+  while working, `okay note` for decisions, `okay chat append <session> ...`
+  for the raw log, `okay doc new bug|issue ...` for findings.
+- Finish: `okay task close`, `okay doc close`, then rewrite the context with
+  `okay context set --file <path>`.
+- Never edit `.okay-project/journal.jsonl` by hand.
+<!-- okay-project:end -->
