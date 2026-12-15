@@ -1,10 +1,9 @@
 {
   "mcpServers": {
     "okay": {
-      "command": "sh",
+      "command": "okay",
       "args": [
-        "-c",
-        "exec \"${CLAUDE_PROJECT_DIR:-.}\"/.okay-project/bin/okay mcp"
+        "mcp"
       ]
     }
   }

@@ -22,7 +22,7 @@ SPEC: SPEC.md
 **Enforced since 2026-08-08.** `bash scripts/githooks/install.sh` once per clone points git at the
 tracked hooks; `pre-commit` then refuses any staged path outside `.work/**`, the boards
 (`SPRINT.md`, `BACKLOG.md`, `BUGS.md`, `CHANGELOG.md`, `REPOS.md`) and the okay-project history
-(`.okay-project/**`, which the session hooks commit with `okay commit`) **in the shared checkout only** —
+(`.okay/project/**`, which the session hooks commit with `okay commit`) **in the shared checkout only** —
 worktrees are untouched, and merges, rebases and cherry-picks pass, because that is what this
 checkout is for. Known limit, tested and named in the message: a CLEAN `git revert` is also refused,
 because git leaves no marker a hook can read for one. Use `--no-verify` there.
@@ -113,9 +113,9 @@ room is on the local TUI, the web bridge, or a daemon client.
 <!-- okay-project:begin -->
 ## Project history (okay-project)
 
-The plan, context and history of this project live in `.okay-project/` and
-are written only through `okay` (the CLI, `.okay-project/bin/okay` when `okay`
-is not on PATH, or the `okay` MCP server). Skills: `okay-project`, `okay-context`.
+The plan, context and history of this project live in `.okay/project/` and
+are written only through `okay` (the CLI, or the `okay` MCP server).
+Skills: `okay-project`, `okay-context`.
 
 - Start: `okay context`, `okay sprint`, `okay state` (the SessionStart hook
   prints them and opens your chat log).
@@ -124,7 +124,7 @@ is not on PATH, or the `okay` MCP server). Skills: `okay-project`, `okay-context
   for the raw log, `okay doc new bug|issue ...` for findings.
 - Finish: `okay task close`, `okay doc close`, then rewrite the context with
   `okay context set --file <path>`.
-- All of `.okay-project/` is project state and is committed (`okay commit`;
+- All of `.okay/project/` is project state and is committed (`okay commit`;
   the session hooks do it at start and end).
-- Never edit `.okay-project/journal.jsonl` by hand.
+- Never edit `.okay/project/journal.jsonl` by hand.
 <!-- okay-project:end -->
